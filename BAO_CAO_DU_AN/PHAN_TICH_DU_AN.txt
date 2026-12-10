@@ -1,0 +1,289 @@
+BAO CAO PHAN TICH DU AN LEAF_DETECTOR_MODEL
+============================================================
+
+Ngay phan tich: 26/11/2026
+Pham vi: ma nguon, cau hinh, tai lieu, notebook, cac tep du lieu da xu ly,
+checkpoint va ket qua danh gia dang co trong thu muc du an.
+
+Luu y: Bao cao nay mo ta trang thai cac tep hien co. Thu muc anh goc `data/`
+khong co trong workspace tai thoi diem phan tich, do do khong the chay lai
+toan bo quy trinh tren tap anh goc de xac nhan cac metric.
+
+
+1. TONG QUAN
+------------------------------------------------------------
+
+Day la du an Python/PyTorch phan loai anh la cay theo 38 nhan: cay va tinh
+trang benh cu the, bao gom nhan "healthy". Tap nhan thuoc 14 nhom cay. Nguon
+du lieu duoc ghi trong README la New Plant Diseases Dataset tren Kaggle.
+
+Ten goi "Leaf detector" co the gay hieu nham: mo hinh chinh khong phat hien
+vi tri la, khong tao bounding box va khong phan doan pixel. Day la bai toan
+phan loai mot anh (hoac vung anh da duoc nguoi dung cat) vao mot trong 38
+lop. Neu dua anh khong phai la cay, loai cay ngoai tap nhan hoac benh la,
+mo hinh van tra ve cac lop gan nhat thay vi tu choi du doan.
+
+Thanh phan chinh:
+- Pipeline du lieu va PyTorch DataLoader: `src/dataset.py`.
+- EDA va kiem tra toan ven tap anh: `src/eda.py`.
+- Trich xuat dac trung mau sac/kich thuoc: `src/feature_engineering.py`.
+- ResNet-50 va mang baseline tren dac trung thu cong: `src/model.py`.
+- Huan luyen hai loai mo hinh: `src/train.py`.
+- Danh gia, confusion matrix va phan tich loi: `src/evaluate.py`.
+- Du doan CLI: `src/predict.py`.
+- Giao dien Gradio, nhap anh va cat anh bang hai diem: `demo_web.py`.
+
+
+2. CAU TRUC VA LUONG XU LY
+------------------------------------------------------------
+
+2.1. Du lieu va cau hinh
+- `config/config.yaml` dat kich thuoc dau vao 224x224, batch train 64,
+  batch validation 128, num_workers 4 va thong so chuan hoa ImageNet.
+- `config/class_mapping.json` dinh nghia anh xa co dinh giua 38 ten lop va
+  chi so tu 0 den 37.
+- `data/` duoc cau hinh la thu muc du lieu goc. Cac lop duoc mong doi nam
+  trong thu muc `train/` va `valid/` theo cau truc thu muc moi lop.
+- `src/dataset.py` tim thu muc split, kiem tra lop/anh, tao manifest CSV va
+  tao DataLoader. Manifest luu duong dan tuong doi, split, ten lop, class_idx.
+- Anh train duoc random resized crop, lat ngang/doc va color jitter; anh
+  validation resize ve kich thuoc cau hinh. Ca hai split duoc chuan hoa theo
+  RGB mean/std cua ImageNet.
+
+2.2. Chia tap
+Ham tao manifest ket hop anh tu hai thu muc nguon train va valid, gom cac
+anh duoc cho la bien the cua cung anh goc theo ten file, sau do chia theo
+tung lop theo ti le 80/20 voi seed 42. Muc tieu la khong de cac bien the
+augment cua cung anh goc roi vao ca train va validation. Cach nhan dien anh
+goc dua tren mot tap hau to ten tep cu the (vi du _90deg, _rot va _FlipLR);
+can kiem tra them neu bo du lieu dung quy tac dat ten khac.
+
+2.3. Hai nhanh mo hinh
+A. Mo hinh chinh ResNet-50:
+- Dung ResNet-50 pretrained ImageNet mac dinh.
+- Dong bang cac tham so backbone, chi mo khoa layer4 va classification head.
+- Head gom Dropout, Linear 2048->512, ReLU, Dropout va Linear 512->38.
+- Huan luyen bang CrossEntropy co label smoothing 0.1, AdamW va cosine
+  annealing; learning rate head 1e-3, layer4 1e-4.
+- Neu co CUDA, su dung mixed precision; luu checkpoint co validation
+  accuracy tot nhat. Checkpoint chua state_dict, danh sach lop, seed,
+  lich su huan luyen va co dung pretrained hay khong.
+
+B. Baseline dac trung thu cong:
+- `src/feature_engineering.py` tao 63 dac trung so cho moi anh: kich thuoc,
+  aspect ratio, thong ke mean/std RGB va HSV, cung histogram 8 bins cho
+  moi kenh RGB/HSV.
+- `src/model.py` co mang fully-connected nho cho cac dac trung.
+- `src/train.py::train_baseline` chuan hoa feature bang thong ke tinh tren
+  train va huan luyen AdamW. Checkpoint baseline luu feature schema, mean/std
+  va class names.
+- Nhanh nay phu hop lam mo hinh tham chieu/EDA; README xac dinh CNN tren pixel
+  la mo hinh chinh.
+
+2.4. Danh gia va su dung
+- `src/evaluate.py` tinh accuracy, macro precision/recall/F1, chi so theo lop,
+  confusion matrix, du doan validation va danh sach anh du doan sai.
+- `src/predict.py` nap ResNet checkpoint, nhan mot anh va tra top-k lop cung
+  xac suat softmax; in nhan cay, trang thai healthy/disease va ten benh.
+- `demo_web.py` tao giao dien Gradio tieng Viet. Nguoi dung upload/dan anh,
+  click hai diem de cat vung la, xem anh cat va top 3 lop. Day la cat anh
+  thu cong, khong phai module object detection.
+- Cac ket qua danh gia duoc ghi trong `dataset/processed/error_analysis/`;
+  EDA ghi summary va bieu do trong `dataset/processed/eda/`.
+
+
+3. DU LIEU VA BANG CHUNG DANG LUU
+------------------------------------------------------------
+
+Theo `dataset/processed/eda/summary.json`:
+- Tong so anh: 87,867; train 70,295 va validation 17,572.
+- 38 lop, 14 nhom cay; moi lop co anh trong ca hai split.
+- Kich thuoc ghi nhan: 256x256 cho ca 87,867 anh.
+- So anh moi lop kha can bang: train tu 1,642 den 2,022; validation tu
+  410 den 505.
+- Bao cao EDA da luu ghi 0 anh thieu va 0 anh khong doc duoc vao luc chay EDA.
+- Cung file summary va dau ra da luu cua notebook `notebooks/P1_EDA.ipynb`
+  ghi nhan 7,625 cap (lop, source stem) co mat o ca hai split. Day la dau hieu
+  co the xay ra ro ri giua train/validation va can xu ly truoc khi tin metric.
+
+Trang thai hien tai khong dong nhat:
+- Thu muc `data/` khong ton tai trong workspace.
+- Hai manifest dang co co 70,297 dong train va 17,570 dong validation.
+- `train.csv` va `valid.csv` co 70,295 va 17,572 dong; tong van la 87,867.
+- `summary.json` cung ghi 70,295 va 17,572, khong khop voi manifest hien tai.
+- Dem giao nhau cua source stem tren hai manifest hien co bang 0 khi ap dung
+  ham `_source_stem` hien tai. Ket qua nay khong xoa bo canh bao: summary/EDA
+  da luu bao 7,625, va cac tep dau ra khac nhau ve so dong. Khong the xac dinh
+  chac chan chung duoc tao tu cung mot phien ban code/du lieu hay khong.
+- Duong dan trong CSV tro toi `data/...`, nhung cac tep anh do khong ton tai
+  trong workspace hien tai; do vay khong the kiem tra anh, split hay chay lai
+  EDA/training/evaluation de hoa giai mau thuan nay.
+
+Ket luan ve du lieu: quy mo va can bang lop tren summary co ve tot cho bai toan
+phan loai, nhung tinh hop le cua validation chua duoc xac nhan. Can uu tien
+khoi phuc tap du lieu va tao lai manifest, EDA, feature CSV, checkpoint va
+error analysis tu cung mot lan chay co ghi nhan provenance.
+
+
+4. KET QUA MO HINH
+------------------------------------------------------------
+
+Checkpoint ResNet `models/plant_disease_resnet50.pt`:
+- Kich thuoc tep: 98,624,899 bytes (xap xi 94 MiB).
+- Metadata xac nhan architecture=resnet50, 38 lop va pretrained=True.
+- Lich su checkpoint hien co chi co 1 epoch.
+- Metric epoch do: train accuracy 0.9430, validation accuracy 0.9908936,
+  validation loss 0.72355.
+
+`dataset/processed/error_analysis/metrics.json` hien ghi:
+- 17,570 anh validation, 38 lop.
+- Accuracy 0.9908936 (99.09%).
+- Macro precision 0.9907336; macro recall 0.9908989; macro F1 0.9907147.
+- 160 anh du doan sai.
+- F1 thap nhat trong cac lop duoc bao cao: Corn Cercospora leaf spot
+  0.9474; Corn Northern Leaf Blight 0.9545; Tomato Target Spot 0.9661.
+- Mot so lop co F1 1.0 trong file metric; khong nen hieu la bang chung mo hinh
+  hoan hao tren du lieu ngoai.
+
+Accuracy va validation accuracy trong checkpoint trung khop voi accuracy
+trong metrics.json. Tuy nhien, metrics.json khong ghi ro checkpoint ID, thoi
+gian chay hay hash manifest. So validation 17,570 cung khop manifest hien tai
+nhung khong khop summary/feature CSV 17,572. Vi vay co the lien ket metric
+voi checkpoint theo dau vet, nhung tai lap chinh xac van can bo du lieu goc.
+
+Baseline dac trung:
+- `models/feature_baseline.pt` nang 125,753 bytes va chua lich su 10 epoch.
+- Training accuracy epoch 10 la 0.7916; day la training accuracy, khong phai
+  validation accuracy.
+- Dau ra luu trong notebook `notebooks/P2.5_ErrAnalysis.ipynb` ghi baseline
+  validation accuracy 0.8191, macro F1 0.8173 va 3,178/17,572 anh sai.
+- Day la ket qua notebook da luu, khac voi metrics.json hien tai (17,570 mau,
+  99.09%), co ve duoc ghi de sau khi danh gia ResNet. Can tranh doc hai bo
+  metric nhu ket qua cua cung mo hinh.
+
+
+5. CHAT LUONG KIEN TRUC VA KIEM THU
+------------------------------------------------------------
+
+Diem tot:
+- Tach module theo trach nhiem: dataset, EDA, feature extraction, model,
+  training, evaluation va inference.
+- Kiem tra cau hinh, class mapping, split, cot CSV va duong dan anh kha chi
+  tiet; loi thieu file/du lieu thuong duoc bao ro.
+- Chia tap co seed co dinh va co y thuc gom nhom bien the theo source stem.
+- Luu checkpoint theo cach ghi file tam roi replace, giam nguy co checkpoint
+  bi ghi nua chung.
+- Error analysis co chi so macro va per-class, confusion matrix, predictions
+  va danh sach loi; tot hon chi bao cao accuracy tong.
+- `tests/test_data_pipeline.py` bao phu tinh feature/histogram, class label,
+  dau ra ResNet, export error analysis, schema CSV va tinh lap lai/split theo
+  source. Cac test tao du lieu tam, nen khong phu thuoc dataset Kaggle day du.
+
+Diem can cai thien:
+- `notebooks/src/` chua ban sao byte-identical cua cac module trong `src/`;
+  cung co ban sao hai checkpoint trong `notebooks/models/`. Hien tai chung
+  dong nhat, nhung sau nay co nguy co sua mot ban ma quen ban con lai.
+- `src/training_log.py` dang rong.
+- `file_structure.txt` khong phan anh day du cau truc hien tai (vi du
+  `demo_web.py`, `feature_engineering.py`, `predict.py`, `tests/` va cac ket
+  qua), nen tai lieu nay da loi thoi.
+- `requirements.txt` co Pillow, PyYAML, matplotlib, numpy, torch, torchvision,
+  nhung khong co `gradio` cho `demo_web.py` va `kaggle` cho notebook tai data.
+  Cai requirements hien tai khong du de dung hai tinh nang nay.
+- Chua thay test rieng cho end-to-end huan luyen CNN, giao dien Gradio, CLI
+  prediction hoac kiem tra tu choi anh ngoai mien.
+- README mo ta quy trinh moi nhat, nhung dau ra trong notebook va artifacts
+  cho thay nhieu lan chay/nguon metric khac nhau; can lam ro provenance.
+
+
+6. RUI RO VA GIOI HAN SU DUNG
+------------------------------------------------------------
+
+1. Riem ro lon nhat la kha nang ro ri source image giua train/validation
+   (EDA da luu bao 7,625 source stem giao nhau). Neu xac nhan ro ri, validation
+   co the qua de va accuracy 99.09% khong phan anh kha nang tong quat hoa.
+2. Dataset goc vang mat, manifest path dang tro toi file khong ton tai, va
+   artifacts lech so mau. Hien chua the tai lap ket qua.
+3. Checkpoint ResNet chi luu 1 epoch. Khong co lich su nhieu epoch de xem
+   xu huong hoi tu/overfit; 99% mot minh khong du de ket luan chat luong.
+4. Tap dataset co nhan "healthy" va benh cua mot so cay trong tap co dinh.
+   Anh ngoai bo nhan/loai cay khong duoc danh gia rieng; softmax luon chon
+   lop trong tap. Diem softmax khong mac dinh la xac suat da hieu chinh.
+5. Resize 224x224 co the lam bien dang ty le anh neu anh dau vao khac vuong.
+   Anh trong summary 256x256 nen khong phai van de voi bo da audit, nhung
+   can danh gia khi dung voi anh chup dien thoai/thuc dia.
+6. Ket qua la cong cu tham khao tu anh, khong phai chan doan sinh hoc/nong hoc.
+   README va CLI da co tuyen bo khong phai chan doan cuoi cung; nen giu canh
+   bao nay trong giao dien va tai lieu su dung.
+
+
+7. KHUYEN NGHI UU TIEN
+------------------------------------------------------------
+
+Uu tien 1 - Tai lap du lieu:
+- Khoi phuc/tai lai dataset vao `data/` theo dung cau truc README.
+- Tao lai manifest bang `src.dataset.generate_dataset_manifests()`.
+- Chay EDA va xac nhan missing/unreadable bang 0, class count khop mapping,
+  va source-stem overlap bang 0.
+- Neu con overlap, sua quy tac nhan dien source stem va tao split moi truoc
+  khi train; khong chi dua vao ket qua manifest cu.
+
+Uu tien 2 - Tao bo artifact co provenance:
+- Chay lai feature CSV (neu can), training va evaluation sau khi split duoc
+  xac nhan.
+- Luu cung checkpoint hash, seed, so epoch, thoi gian, commit/source version,
+  duong dan va hash manifest trong report metrics.
+- Khong ghi de metric baseline va ResNet vao cung mot output folder ma khong
+  ghi lai loai mo hinh/checkpoint.
+
+Uu tien 3 - Xac nhan kha nang tong quat:
+- Huan luyen CNN qua nhieu epoch, theo doi train/validation loss va accuracy,
+  dung early stopping hoac chon checkpoint theo validation.
+- Tao test set tach biet theo nguon/cay/bo anh goc, hoac danh gia bo anh thuc
+  dia doc lap; bao cao per-class F1 va confusion matrix.
+- Kiem tra confidence calibration, anh khong phai la, lop ngoai tap va quy
+  trinh chuyen tiep khi mo hinh khong chac chan.
+
+Uu tien 4 - Don gian hoa bao tri:
+- Chon `src/` lam nguon code duy nhat; bo dong bo/loai bo ban sao trong
+  `notebooks/src/` neu khong con duoc notebook su dung.
+- Cap nhat `file_structure.txt`, README va dependencies cho Gradio/Kaggle.
+- Xoa hoac bo sung muc dich cho `src/training_log.py` dang rong.
+- Them test nho cho CLI, validation checkpoint va cac truong hop anh ngoai
+  tap du lieu truoc khi dua giao dien cho nguoi dung.
+
+
+8. LENH SU DUNG THAM KHAO
+------------------------------------------------------------
+
+Cac lenh duoi day duoc README huong dan; can co dataset trong `data/` truoc:
+
+    python -m pip install -r requirements.txt
+    python -c "from src.dataset import generate_dataset_manifests; print(generate_dataset_manifests())"
+    python -m src.eda
+    python -m src.feature_engineering
+    python -m src.train --epochs 10
+    python -m src.evaluate --checkpoint models/plant_disease_resnet50.pt
+    python -m src.predict --image "C:\path\to\leaf.jpg"
+
+Giao dien:
+
+    python demo_web.py
+
+Can cai them Gradio truoc khi chay giao dien. Notebook tai dataset can Kaggle
+API va cau hinh xac thuc tu tai khoan Kaggle.
+
+
+9. KET LUAN
+------------------------------------------------------------
+
+Du an da co pipeline kha day du cho phan loai 38 lop: tao manifest, EDA,
+augmentation, ResNet-50 fine-tuning, baseline dac trung, metric theo lop,
+prediction CLI va giao dien cat anh/danh gia. Checkpoint ResNet va metric hien
+co rat cao (99.09%), nhung chua nen xem la bang chung san sang trien khai:
+EDA cu bao source overlap 7,625, cac artifact khong cung so dong, va dataset
+goc khong co de tai lap. Buoc tiep theo quan trong nhat la khoi phuc du lieu,
+tao lai split khong ro ri, chay lai training/evaluation co provenance va
+kiem tra tren tap anh doc lap. Khong thay doi ma nguon trong qua trinh phan
+tich nay.
+

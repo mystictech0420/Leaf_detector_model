@@ -1,0 +1,246 @@
+ĐỀ CƯƠNG SƠ BỘ BÁO CÁO DỰ ÁN
+PHÂN LOẠI BỆNH TRÊN LÁ CÂY BẰNG DEEP LEARNING
+============================================================
+
+Ghi chú:
+- Đây là đề cương, chưa phải nội dung báo cáo hoàn chỉnh.
+- Các mục [bổ sung] cần điền theo thông tin và số liệu thực nghiệm chính thức.
+- Dataset khoảng 4 GB được lưu riêng tư; báo cáo có thể mô tả nguồn, cấu trúc,
+  quy mô và cách truy cập mà không công khai hoặc đính kèm dữ liệu.
+- Tên bài toán chính xác là phân loại ảnh lá, không phải phát hiện vị trí lá
+  (object detection).
+
+
+1. TỔNG QUAN DỰ ÁN
+------------------------------------------------------------
+
+1.1. Bối cảnh và lý do chọn đề tài
+- Vai trò của việc nhận biết tình trạng bệnh trên cây trồng.
+- Khó khăn khi phân loại bệnh bằng quan sát thủ công: cần kinh nghiệm, mất
+  thời gian và có thể không nhất quán.
+- Khả năng ứng dụng thị giác máy tính và học sâu vào phân loại ảnh lá.
+
+1.2. Mục tiêu
+- Xây dựng mô hình phân loại ảnh lá cây thành các lớp cây và tình trạng bệnh.
+- Huấn luyện, đánh giá mô hình ResNet-50 và xây dựng quy trình suy luận.
+- Tạo giao diện hỗ trợ tải ảnh, chọn vùng lá và xem kết quả dự đoán.
+
+1.3. Phạm vi và đối tượng
+- Đầu vào: ảnh lá cây hoặc vùng ảnh lá đã được chọn/cắt.
+- Đầu ra: một trong 38 nhãn cây-bệnh/khỏe mạnh thuộc phạm vi dữ liệu.
+- Dataset: New Plant Diseases Dataset; dữ liệu gốc khoảng 4 GB được lưu
+  riêng tư, không đưa vào kho dự án công khai.
+- Phân biệt phạm vi: hệ thống phân loại ảnh, không định vị đối tượng hay
+  phân đoạn vùng bệnh.
+
+1.4. Công nghệ sử dụng
+- Python, PyTorch, Torchvision, Pillow, NumPy, Matplotlib, PyYAML.
+- Gradio cho giao diện web cục bộ.
+
+
+2. CƠ SỞ LÝ THUYẾT LIÊN QUAN
+------------------------------------------------------------
+
+2.1. Bài toán phân loại ảnh
+- Khái niệm ảnh đầu vào, nhãn lớp và dự đoán xác suất.
+- Phân loại đa lớp; phạm vi 38 lớp của dự án.
+- Giới hạn của phân loại đóng: ảnh ngoài các lớp đã học vẫn có thể bị gán
+  vào một lớp có sẵn.
+
+2.2. Mạng nơ-ron tích chập (CNN)
+- Các thành phần chính: convolution, hàm kích hoạt, pooling và lớp phân loại.
+- Cách CNN học đặc trưng từ ảnh và sử dụng đặc trưng để dự đoán nhãn.
+
+2.3. ResNet-50 và kết nối residual
+- Ý tưởng residual/skip connection giúp huấn luyện mạng sâu.
+- Cấu trúc ResNet-50 ở mức khái quát và lý do chọn làm backbone.
+- Transfer learning: sử dụng trọng số pretrained trên ImageNet, sau đó
+  tinh chỉnh layer4 và classification head cho 38 lớp của dự án.
+
+2.4. Tiền xử lý và tăng cường dữ liệu
+- Đưa ảnh về kích thước 224 × 224 và chuẩn hóa theo mean/std ImageNet.
+- Augmentation cho tập huấn luyện: random resized crop, lật ảnh và color
+  jitter; validation dùng tiền xử lý xác định để đánh giá.
+- Mục đích: thống nhất đầu vào và cải thiện khả năng tổng quát hóa.
+
+2.5. Huấn luyện mô hình
+- Cross-entropy có label smoothing.
+- AdamW, learning rate riêng cho head và layer4, cosine annealing.
+- Seed, batch size, số epoch và thiết bị huấn luyện: [bổ sung theo lần chạy].
+- Mixed precision khi sử dụng CUDA (nếu được bật trong lần chạy báo cáo).
+
+2.6. Chỉ số đánh giá
+- Accuracy: tỷ lệ dự đoán đúng trên tổng số mẫu.
+- Precision: tỷ lệ dự đoán đúng trong số mẫu được dự đoán thuộc một lớp.
+- Recall: tỷ lệ mẫu của một lớp được mô hình nhận diện đúng.
+- F1-score: trung bình điều hòa giữa precision và recall.
+- Macro average: trung bình chỉ số giữa các lớp, không gộp theo số lượng mẫu.
+- Confusion matrix: thể hiện số mẫu đúng/sai giữa lớp thật và lớp dự đoán.
+
+2.7. Tài liệu tham khảo cần trích dẫn trong báo cáo
+- Bài báo ResNet của He và cộng sự.
+- Tài liệu PyTorch/Torchvision về transfer learning và ResNet-50.
+- Trang nguồn New Plant Diseases Dataset trên Kaggle.
+- Tài liệu về các metric phân loại được sử dụng.
+
+
+3. QUÁ TRÌNH TRIỂN KHAI DỰ ÁN
+------------------------------------------------------------
+
+3.1. Kiến trúc tổng thể
+- Cấu hình và ánh xạ nhãn: config/config.yaml,
+  config/class_mapping.json.
+- Chuẩn bị dữ liệu và DataLoader: src/dataset.py.
+- Phân tích dữ liệu: src/eda.py và notebooks/P1_EDA.ipynb.
+- Trích xuất đặc trưng baseline: src/feature_engineering.py.
+- Định nghĩa mô hình: src/model.py.
+- Huấn luyện: src/train.py.
+- Đánh giá và phân tích lỗi: src/evaluate.py.
+- Dự đoán ảnh: src/predict.py.
+- Giao diện: demo_web.py.
+
+3.2. Chuẩn bị và quản lý dữ liệu
+- Mô tả nguồn dữ liệu, cấu trúc thư mục theo split và nhãn.
+- Dataset gốc được lưu ngoài kho công khai vì dung lượng khoảng 4 GB.
+- Sinh manifest CSV chứa đường dẫn tương đối, split, tên lớp và class index.
+- Chia nhóm các ảnh augment có cùng source stem trước khi tạo train/validation,
+  với mục tiêu tránh ảnh biến thể của cùng ảnh gốc xuất hiện ở cả hai tập.
+- Mô tả cách tái tạo dữ liệu: [bổ sung hướng dẫn truy cập nội bộ phù hợp].
+
+3.3. Khám phá và kiểm tra dữ liệu
+- Thống kê số ảnh, số lớp, số loài cây, phân bố lớp và kích thước ảnh.
+- Kiểm tra ảnh thiếu, ảnh không đọc được và khả năng giao nhau giữa split.
+- Đưa các hình ảnh phân bố lớp và kích thước ảnh vào báo cáo.
+
+3.4. Tiền xử lý
+- Đọc ảnh và chuyển về RGB.
+- Resize/augment theo cấu hình; chuẩn hóa theo thống kê ImageNet.
+- Phân biệt phép biến đổi dùng lúc huấn luyện và lúc validation/suy luận.
+
+3.5. Mô hình và quy trình huấn luyện
+- ResNet-50 pretrained; đóng băng phần lớn backbone, fine-tune layer4 và head.
+- Classification head có Dropout và các lớp Linear, đầu ra 38 lớp.
+- Loss, optimizer, scheduler và cách chọn checkpoint tốt nhất theo validation.
+- Nếu trình bày baseline: mô tả các đặc trưng RGB/HSV, histogram và mạng
+  fully-connected dùng để so sánh tham khảo.
+
+3.6. Đánh giá, dự đoán và giao diện
+- Tạo metrics tổng thể, chỉ số theo lớp, confusion matrix và danh sách lỗi.
+- CLI dự đoán top-k lớp cho một ảnh.
+- Giao diện Gradio: tải/dán ảnh, chọn hai điểm để cắt vùng lá, hiển thị top
+  3 dự đoán và kết quả sức khỏe/bệnh.
+- Nêu rõ kết quả là dự đoán hỗ trợ tham khảo, không phải chẩn đoán cuối cùng.
+
+
+4. QUÁ TRÌNH CHẠY THỰC NGHIỆM
+------------------------------------------------------------
+
+4.1. Môi trường thực nghiệm
+- Hệ điều hành: [bổ sung].
+- CPU: [bổ sung].
+- GPU/VRAM (nếu sử dụng): [bổ sung].
+- Phiên bản Python, PyTorch, Torchvision và các thư viện chính: [bổ sung].
+- Dataset được truy cập từ kho lưu trữ riêng tư; không đưa dữ liệu vào báo cáo
+  công khai.
+
+4.2. Thiết lập thực nghiệm
+- Số ảnh: 87.867; 38 lớp thuộc 14 nhóm cây (theo thống kê dataset hiện có).
+- Tập huấn luyện: 70.295 ảnh; tập validation: 17.572 ảnh.
+- Kích thước ảnh gốc thường gặp: 256 × 256; kích thước đầu vào mô hình:
+  224 × 224.
+- Batch size train: 64; validation: 128; số worker: 4 theo cấu hình.
+- Số epoch, seed, pretrained, learning rate và checkpoint: [xác nhận theo
+  đúng lần chạy thực nghiệm được sử dụng trong báo cáo].
+- Nếu so sánh baseline và ResNet-50, ghi rõ cùng/khác split, tiền xử lý và
+  cách huấn luyện để giải thích tính công bằng của phép so sánh.
+
+4.3. Các bước thực nghiệm
+- Chuẩn bị môi trường và kết nối dataset riêng tư.
+- Tạo manifest, kiểm tra dữ liệu và sinh thống kê EDA.
+- Huấn luyện baseline (nếu đưa vào phép so sánh).
+- Huấn luyện ResNet-50 và lưu checkpoint.
+- Đánh giá checkpoint trên validation; lưu metrics, per-class results và
+  confusion matrix.
+- Kiểm thử dự đoán trên ảnh mẫu và giao diện.
+
+4.4. Cách tái lập
+- Nêu lệnh chạy, cấu hình, seed, phiên bản mã nguồn và vị trí dữ liệu nội bộ.
+- Có thể cung cấp manifest/thống kê không chứa ảnh hoặc hướng dẫn truy cập
+  riêng theo chính sách lưu trữ dữ liệu của nhóm.
+
+
+5. KẾT QUẢ THỰC NGHIỆM VÀ PHÂN TÍCH KẾT QUẢ
+------------------------------------------------------------
+
+5.1. Kết quả tổng thể
+- ResNet-50: accuracy 99,09%; macro precision 99,07%; macro recall 99,09%;
+  macro F1-score 99,07% theo metrics hiện có.
+- Số mẫu validation trong metrics ResNet hiện có: 17.570; số dự đoán sai:
+  160.
+- Baseline đặc trưng: validation accuracy 81,91%; macro F1-score 81,73%;
+  số dự đoán sai 3.178/17.572 theo kết quả notebook đã lưu.
+- Xác nhận trong báo cáo rằng các số liệu trên đã được chạy thực nghiệm và
+  kiểm chứng; ghi đúng checkpoint, split và cấu hình gắn với từng metric.
+
+5.2. Bảng so sánh mô hình
+- Bảng đề xuất: mô hình, tập đánh giá, số mẫu, accuracy, macro precision,
+  macro recall, macro F1 và số mẫu dự đoán sai.
+- Tách rõ kết quả baseline và ResNet-50; không so sánh training accuracy
+  của một mô hình với validation accuracy của mô hình còn lại.
+
+5.3. Phân tích confusion matrix
+- Đưa confusion matrix vào báo cáo và giải thích đường chéo chính.
+- Xác định các cặp lớp dễ nhầm và hướng giải thích từ đặc điểm hình ảnh.
+- Ghi chú các lớp có F1 thấp hơn tương đối; kết quả hiện có gồm Corn
+  Cercospora leaf spot (F1 94,74%), Corn Northern Leaf Blight (94,55%) và
+  Tomato Target Spot (96,61%).
+
+5.4. Phân tích theo lớp và ví dụ dự đoán
+- Bảng per-class precision, recall, F1 và support.
+- Một số ảnh dự đoán đúng, dự đoán sai hoặc có confidence thấp (nếu được
+  phép sử dụng hình ảnh).
+- Phân tích khả năng triệu chứng gần giống nhau, nền ảnh, ánh sáng, góc chụp
+  và vùng lá được chọn ảnh hưởng đến kết quả.
+
+5.5. Nhận xét kết quả
+- So sánh ResNet-50 với baseline và giải thích chênh lệch.
+- Phân tích metric tổng thể kết hợp macro/per-class metric thay vì chỉ dựa
+  trên accuracy.
+- Nêu phạm vi kết luận: dữ liệu và 38 lớp đã đánh giá; không suy rộng sang
+  mọi loài cây, mọi loại bệnh hoặc ảnh ngoài thực tế nếu chưa kiểm thử.
+
+
+6. ƯU ĐIỂM, NHƯỢC ĐIỂM CỦA HỆ THỐNG VÀ HƯỚNG CẢI THIỆN
+------------------------------------------------------------
+
+6.1. Ưu điểm
+- Pipeline tương đối đầy đủ: dữ liệu, EDA, huấn luyện, đánh giá, dự đoán và
+  giao diện.
+- Dùng transfer learning với ResNet-50 và augmentation phù hợp cho ảnh.
+- Hỗ trợ đánh giá per-class và confusion matrix, giúp xem các lớp bị nhầm.
+- Có baseline đặc trưng để tham khảo và có giao diện cho người dùng thử.
+- Dataset có số lượng lớn, nhiều lớp và phân bố lớp tương đối cân bằng.
+
+6.2. Nhược điểm và giới hạn
+- Chỉ phân loại ảnh/vùng ảnh; không tự tìm hoặc định vị lá trong ảnh phức tạp.
+- Chỉ dự đoán trong 38 lớp đã biết; chưa có cơ chế đáng tin cậy để từ chối
+  ảnh ngoài tập nhãn.
+- Kết quả phụ thuộc chất lượng ảnh, góc chụp, ánh sáng và mức độ nhìn rõ triệu
+  chứng; confidence softmax không đồng nghĩa xác suất chẩn đoán đã hiệu chuẩn.
+- Cần mô tả rõ việc lưu dataset riêng tư và cách nhóm tái lập thực nghiệm.
+- Trọng số model/checkpoint có dung lượng đáng kể; cần cân nhắc thời gian tải,
+  RAM/VRAM và môi trường triển khai.
+
+6.3. Hướng cải thiện
+- Đánh giá trên tập ảnh thực địa độc lập, nhiều điều kiện ánh sáng và nền cảnh.
+- Bổ sung cơ chế phát hiện ảnh ngoài miền/không chắc chắn và hiệu chuẩn
+  confidence.
+- Khảo sát preprocessing bảo toàn tỷ lệ ảnh, xử lý ảnh lớn và phát hiện/cắt lá
+  tự động nếu muốn mở rộng từ phân loại vùng ảnh sang hệ thống nhận diện hoàn chỉnh.
+- Ghi lại cấu hình, seed, phiên bản thư viện, mã nhận diện dữ liệu và checkpoint
+  để tăng khả năng truy vết/tái lập.
+- Dùng chung preprocessing giữa train, CLI và giao diện; bổ sung kiểm thử
+  end-to-end.
+- Tối ưu triển khai: giảm kích thước mô hình, tăng tốc suy luận và đóng gói
+  ứng dụng khi có yêu cầu sử dụng thực tế.
+
